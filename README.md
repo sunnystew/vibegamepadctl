@@ -1,6 +1,7 @@
 # vibegamepadctl
 
 [![tests](https://img.shields.io/github/actions/workflow/status/sunnystew/vibegamepadctl/tests.yml?branch=main&label=tests)](https://github.com/sunnystew/vibegamepadctl/actions/workflows/tests.yml)
+[![nightly](https://img.shields.io/github/actions/workflow/status/sunnystew/vibegamepadctl/tests.yml?branch=nightly&label=nightly)](https://github.com/sunnystew/vibegamepadctl/actions/workflows/tests.yml?query=branch%3Anightly)
 
 Read **raw data** from a Linux gamepad straight out of `/dev/input/event*` — no
 libraries, no gamepad database, no assumptions about how many buttons or axes a
@@ -270,6 +271,11 @@ Tests cover the binary event decoder, sysfs/evdev bitmap decoding, code-name
 fallbacks and axis normalisation, plus sysfs device enumeration, lsusb
 correlation and every device-selection form (index, path, by-id, USB id, name,
 phys) — all with synthetic trees and captures, so no gamepad is required.
+
+CI (`.github/workflows/tests.yml`) runs those tests plus a CLI smoke test on
+Python 3.8–3.13 for every push to `main` and to the `nightly` branch, where
+in-progress work lands before it is merged; the two badges at the top are the
+latest status of each.
 
 ## Troubleshooting
 

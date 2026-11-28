@@ -2,7 +2,8 @@ name: tests
 
 on:
   push:
-    branches: [main]
+    # main plus the long-lived nightly branch, so its badge has a real status.
+    branches: [main, nightly]
   pull_request:
   workflow_dispatch:
 
