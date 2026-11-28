@@ -1,8 +1,5 @@
 # vibegamepadctl
 
-[![tests](https://img.shields.io/github/actions/workflow/status/sunnystew/vibegamepadctl/tests.yml?branch=main&label=tests)](https://github.com/sunnystew/vibegamepadctl/actions/workflows/tests.yml)
-[![nightly](https://img.shields.io/github/actions/workflow/status/sunnystew/vibegamepadctl/tests.yml?branch=nightly&label=nightly)](https://github.com/sunnystew/vibegamepadctl/actions/workflows/tests.yml?query=branch%3Anightly)
-
 Read **raw data** from a Linux gamepad straight out of `/dev/input/event*` — no
 libraries, no gamepad database, no assumptions about how many buttons or axes a
 device has. Entirely vibe coded, hence the name.
