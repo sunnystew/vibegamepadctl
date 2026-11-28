@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import errno
 import json
 import os
 import select
@@ -15,6 +16,9 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from . import __version__, devices, evdev
 
 PROG = "vibegamepadctl"
+
+# How often --wait looks again for a device that is not there yet.
+WAIT_POLL_SECONDS = 0.5
 
 
 # ------------------------------------------------------------------------- helpers
@@ -56,12 +60,27 @@ def open_gamepad(device: devices.InputDevice, grab: bool = False) -> evdev.Gamep
     return handle
 
 
-def resolve(spec: Optional[str], gamepads_only: bool = True) -> devices.InputDevice:
+def resolve(spec: Optional[str], gamepads_only: bool = True,
+            wait: bool = False) -> devices.InputDevice:
+    """Pick a device, or with ``wait``, block until one is there to pick."""
     spec = spec or os.environ.get("VIBEGAMEPADCTL_DEVICE") or None
-    try:
-        return devices.select_device(spec, gamepads_only=gamepads_only)
-    except devices.DeviceSelectionError as exc:
-        raise SystemExit(str(exc))
+    if not wait:
+        try:
+            return devices.select_device(spec, gamepads_only=gamepads_only)
+        except devices.DeviceSelectionError as exc:
+            raise SystemExit(str(exc))
+
+    announced = None
+    while True:
+        try:
+            return devices.select_device(spec, gamepads_only=gamepads_only)
+        except devices.DeviceSelectionError as exc:
+            # Only repeat the explanation when it changes; this may loop for a while.
+            if str(exc) != announced:
+                print(str(exc), file=sys.stderr)
+                print("Waiting for a gamepad to appear (Ctrl-C to stop)...", file=sys.stderr)
+                announced = str(exc)
+            time.sleep(WAIT_POLL_SECONDS)
 
 
 def emit_json(payload: object) -> None:
@@ -347,21 +366,72 @@ class Monitor:
     """Formats a stream of raw events."""
 
     def __init__(self, args: argparse.Namespace, caps: Dict[int, List[int]],
-                 absinfo: Dict[int, evdev.AbsInfo]) -> None:
+                 absinfo: Dict[int, evdev.AbsInfo],
+                 handle: Optional[evdev.GamepadDevice] = None) -> None:
         self.args = args
         self.caps = caps
         self.absinfo = absinfo
+        self.handle = handle
         self.emit = getattr(self, "emit_" + args.format)
         self.axes: Dict[int, int] = {}
         self.buttons: Dict[int, int] = {}
         self.writer: Optional[csv.writer] = None
         self.csv_header_written = False
+        self.dropping = False
+        self.drops = 0
+
+    # -- state -------------------------------------------------------------
+    def feed(self, event: evdev.InputEvent) -> bool:
+        """Track state for one event. False means it was a stale leftover."""
+        if event.type == evdev.EV_SYN and event.code == evdev.SYN_DROPPED:
+            # The kernel's queue overflowed, so what is still in flight belongs to
+            # a frame we never saw in full. Drop the rest of it and rebuild the
+            # state from the device instead of continuing from stale values.
+            self.dropping = True
+            self.drops += 1
+            print(
+                "warning: the kernel dropped events (SYN_DROPPED); discarding the "
+                "rest of the frame and re-reading the device state",
+                file=sys.stderr,
+            )
+            # Keep the event itself: captures are usually redirected to a file, so
+            # the record of the drop has to travel in the stream and not on stderr.
+            return True
+        if self.dropping:
+            if event.type != evdev.EV_SYN or event.code != evdev.SYN_REPORT:
+                return False
+            self.dropping = False
+            self.resync()
+        if event.type == evdev.EV_KEY:
+            self.buttons[event.code] = event.value
+        elif event.type == evdev.EV_ABS:
+            self.axes[event.code] = event.value
+        return True
+
+    def resync(self) -> None:
+        """Replace remembered state with what the device reports right now."""
+        self.buttons.clear()
+        self.axes.clear()
+        if self.handle is None:  # no device to ask; empty state is all we know
+            return
+        for code in self.caps.get(evdev.EV_ABS, []):
+            info = self.handle.absinfo(code)
+            if info is not None:
+                self.axes[code] = info.value
+        for code in self.handle.key_state():
+            self.buttons[code] = 1
 
     # -- filtering ---------------------------------------------------------
     def accepts(self, event: evdev.InputEvent) -> bool:
         args = self.args
+        if event.type == evdev.EV_SYN and event.code == evdev.SYN_DROPPED:
+            # Lost events are not a frame detail: the record of them stays in the
+            # capture even when --no-syn hides the other SYNs.
+            return True
         if args.no_syn and event.type == evdev.EV_SYN:
-            return False
+            # `state` never prints a line for a SYN; SYN_REPORT only delimits a
+            # frame, so hiding SYNs must not hide the frames themselves.
+            return args.format == "state"
         if args.type and event.type not in args.type:
             return False
         if args.code and event.code not in args.code:
@@ -430,12 +500,7 @@ class Monitor:
         sys.stdout.flush()
 
     def emit_state(self, event: evdev.InputEvent) -> None:
-        """Keep a full button/axis state and print it once per frame (SYN_REPORT)."""
-        if event.type == evdev.EV_KEY:
-            self.buttons[event.code] = event.value
-        elif event.type == evdev.EV_ABS:
-            self.axes[event.code] = event.value
-
+        """Print the whole button/axis state once per frame (SYN_REPORT)."""
         if event.type != evdev.EV_SYN or event.code != evdev.SYN_REPORT:
             return
 
@@ -458,11 +523,11 @@ class Monitor:
 
 
 def cmd_monitor(args: argparse.Namespace) -> int:
-    device = resolve(args.device)
+    device = resolve(args.device, wait=args.wait)
     with open_gamepad(device, grab=args.grab) as handle:
         caps = handle.capabilities()
         absinfo = handle.absinfo_all(caps.get(evdev.EV_ABS, []))
-        monitor = Monitor(args, caps, absinfo)
+        monitor = Monitor(args, caps, absinfo, handle=handle)
 
         if not args.no_header and args.format in ("text", "state"):
             info = ""
@@ -487,13 +552,23 @@ def cmd_monitor(args: argparse.Namespace) -> int:
             while True:
                 if args.duration is not None and time.monotonic() - started >= args.duration:
                     break
-                if not select.select([handle.fd], [], [], 0.25)[0]:
-                    continue
-                events = handle.read_events()
+                try:
+                    if not select.select([handle.fd], [], [], 0.25)[0]:
+                        continue
+                    events = handle.read_events()
+                except OSError as exc:
+                    if exc.errno in (errno.ENODEV, errno.ENXIO, errno.EBADF):
+                        # Unplugged mid-stream: a message, not a traceback.
+                        print(
+                            "gamepad disconnected: %s" % (exc.strerror or device.path),
+                            file=sys.stderr,
+                        )
+                        return 0
+                    raise
 
                 for event in events:
-                    if event.type == evdev.EV_SYN and event.code == evdev.SYN_DROPPED:
-                        print("warning: kernel dropped events (SYN_DROPPED)", file=sys.stderr)
+                    if not monitor.feed(event):
+                        continue
                     if not monitor.accepts(event):
                         continue
                     monitor.emit(event)
@@ -589,6 +664,9 @@ def build_parser() -> argparse.ArgumentParser:
                              help="also show axis values as -1..1 (centred) or 0..1")
             sub.add_argument("--count", type=int, metavar="N", help="stop after N events")
             sub.add_argument("--duration", type=float, metavar="SECONDS", help="stop after a while")
+            sub.add_argument("--wait", action="store_true",
+                             help="if no gamepad is connected, wait for one to appear "
+                                  "instead of exiting")
             sub.add_argument("--grab", action="store_true",
                              help="grab the device exclusively (other apps get no input)")
             sub.add_argument("--no-syn", action="store_true", help="hide EV_SYN events")
