@@ -162,9 +162,17 @@ button produces:
               axes:    ABS_X=-32768 ABS_Y=0 ABS_HAT0X=0 ABS_HAT0Y=0
 ```
 
-Options: `--count N`, `--duration SECONDS`, `--grab` (exclusive; other apps stop
-receiving input), `--no-syn`, `--no-timestamp`, `--no-header`, `--normalize`,
-`--type`, `--code`.
+`state` keeps working when the kernel's event queue overflows: on `SYN_DROPPED`
+the rest of that frame is thrown away and the held buttons and axis values are
+re-read from the device, so the next frame is not built on stale state.
+`--no-syn` hides `EV_SYN` lines but never the frames — `state` uses `SYN_REPORT`
+as its frame delimiter and prints no line for it. Unplugging the pad ends
+`monitor` with `gamepad disconnected: ...` instead of a traceback.
+
+Options: `--count N`, `--duration SECONDS`, `--wait` (block until a gamepad
+appears instead of exiting when none is connected), `--grab` (exclusive; other
+apps stop receiving input), `--no-syn`, `--no-timestamp`, `--no-header`,
+`--normalize`, `--type`, `--code`.
 
 ## Check a capture
 
@@ -285,5 +293,6 @@ latest status of each.
 | `Permission denied opening /dev/input/eventN` | see [Permissions](#permissions) |
 | `No gamepad found.` | check `list --all`; a pad that only offers `hidraw` is not usable through evdev |
 | `Several gamepads are connected` | pass `-d` with an index, path or USB id |
+| `gamepad disconnected: No such device` | the pad was unplugged (or its node went away); reconnect and run it again, or start with `--wait` |
 | Axis values appear only with `--normalize` | raw values are device units; ranges come from the device, not from a fixed scale |
 | No output from `monitor` | nothing is being pressed; move sticks or press a button |

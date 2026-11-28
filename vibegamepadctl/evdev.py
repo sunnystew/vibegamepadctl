@@ -72,6 +72,10 @@ def EVIOCGABS(abs_code: int) -> int:
     return _IOR(_EVDEV_TYPE, 0x40 + abs_code, 24)
 
 
+def EVIOCGKEY(length: int) -> int:
+    return _IOC(_IOC_READ, _EVDEV_TYPE, 0x18, length)
+
+
 def EVIOCGRAB() -> int:
     return _IOW(_EVDEV_TYPE, 0x90, 4)
 
@@ -614,6 +618,15 @@ class GamepadDevice:
         except OSError:
             return None
         return AbsInfo(code, *ABSINFO_STRUCT.unpack(bytes(buf)))
+
+    def key_state(self) -> List[int]:
+        """Codes the device currently reports as held down (EVIOCGKEY)."""
+        buf = bytearray(CAP_BITMAP_BYTES[EV_KEY])
+        try:
+            fcntl.ioctl(self.fd, EVIOCGKEY(len(buf)), buf, True)
+        except OSError:
+            return []
+        return decode_bitmap(bytes(buf))
 
     def absinfo_all(self, codes: Iterable[int]) -> Dict[int, AbsInfo]:
         result: Dict[int, AbsInfo] = {}
