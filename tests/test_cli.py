@@ -4,8 +4,10 @@ Synthetic devices only; no gamepad and no special permissions required.
 """
 
 import contextlib
+import csv
 import errno
 import io
+import json
 import os
 import unittest
 from types import SimpleNamespace
@@ -135,6 +137,39 @@ class SynDroppedTests(MonitorTestCase):
         self.assertIn("ABS_X=128", frames[-1])
         self.assertIn("BTN_EAST", frames[-1])
         self.assertNotIn("BTN_SOUTH", frames[-1])
+
+    def test_json_capture_records_the_drop(self):
+        handle = FakeHandle(axes={0x00: 128}, keys=[])
+        monitor = self.monitor(["--format", "json"], handle=handle)
+        out, _ = self.feed_all(monitor, [syn(evdev.SYN_DROPPED), axis(0x00, 250), syn()])
+        records = [json.loads(line) for line in out.splitlines()]
+        self.assertEqual([r["name"] for r in records], ["SYN_DROPPED", "SYN_REPORT"])
+        self.assertEqual(records[0]["type"], "EV_SYN")
+        self.assertEqual(records[0]["code"], evdev.SYN_DROPPED)
+
+    def test_csv_capture_records_the_drop(self):
+        handle = FakeHandle(axes={0x00: 128}, keys=[])
+        monitor = self.monitor(["--format", "csv"], handle=handle)
+        out, _ = self.feed_all(monitor, [syn(evdev.SYN_DROPPED), syn()])
+        rows = list(csv.reader(out.splitlines()))
+        self.assertEqual(rows[0], ["t", "type", "code", "name", "value"])
+        self.assertEqual([row[3] for row in rows[1:]], ["SYN_DROPPED", "SYN_REPORT"])
+
+    def test_the_drop_record_survives_no_syn(self):
+        handle = FakeHandle(axes={0x00: 128}, keys=[])
+        monitor = self.monitor(["--format", "json", "--no-syn"], handle=handle)
+        out, _ = self.feed_all(
+            monitor,
+            [
+                syn(evdev.SYN_DROPPED),
+                key(0x130, 1),  # stale: belongs to the truncated frame
+                syn(),
+                key(0x131, 1),  # normal streaming resumes after the resync
+                syn(),
+            ],
+        )
+        names = [json.loads(line)["name"] for line in out.splitlines()]
+        self.assertEqual(names, ["SYN_DROPPED", "BTN_EAST"])
 
     def test_drop_without_a_handle_only_clears_state(self):
         monitor = self.monitor(["--format", "state", "--no-syn", "--no-timestamp"])

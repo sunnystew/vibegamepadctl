@@ -394,7 +394,9 @@ class Monitor:
                 "rest of the frame and re-reading the device state",
                 file=sys.stderr,
             )
-            return False
+            # Keep the event itself: captures are usually redirected to a file, so
+            # the record of the drop has to travel in the stream and not on stderr.
+            return True
         if self.dropping:
             if event.type != evdev.EV_SYN or event.code != evdev.SYN_REPORT:
                 return False
@@ -422,6 +424,10 @@ class Monitor:
     # -- filtering ---------------------------------------------------------
     def accepts(self, event: evdev.InputEvent) -> bool:
         args = self.args
+        if event.type == evdev.EV_SYN and event.code == evdev.SYN_DROPPED:
+            # Lost events are not a frame detail: the record of them stays in the
+            # capture even when --no-syn hides the other SYNs.
+            return True
         if args.no_syn and event.type == evdev.EV_SYN:
             # `state` never prints a line for a SYN; SYN_REPORT only delimits a
             # frame, so hiding SYNs must not hide the frames themselves.

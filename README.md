@@ -164,8 +164,11 @@ button produces:
 
 `state` keeps working when the kernel's event queue overflows: on `SYN_DROPPED`
 the rest of that frame is thrown away and the held buttons and axis values are
-re-read from the device, so the next frame is not built on stale state.
-`--no-syn` hides `EV_SYN` lines but never the frames — `state` uses `SYN_REPORT`
+re-read from the device, so the next frame is not built on stale state. `json`
+and `csv` captures also keep a `SYN_DROPPED` record of their own (`EV_SYN`, code
+3, kept even under `--no-syn`), so a redirected capture still records that the
+kernel dropped events even though the warning only goes to stderr. `--no-syn`
+hides `EV_SYN` lines but never the frames — `state` uses `SYN_REPORT`
 as its frame delimiter and prints no line for it. Unplugging the pad ends
 `monitor` with `gamepad disconnected: ...` instead of a traceback.
 
