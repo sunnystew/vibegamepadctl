@@ -351,7 +351,8 @@ def select_device(
             for device in pool:
                 if os.path.realpath(device.path) == real:
                     return device
-        raise DeviceSelectionError("No such device: %s" % spec)
+        # Fall through: a phys string also contains "/" (e.g. usb-1-5/input0),
+        # so it is matched below rather than rejected as a path here.
 
     by_id_path = os.path.join(DEV_INPUT_BY_ID, spec)
     if os.path.exists(by_id_path):

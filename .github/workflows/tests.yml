@@ -37,5 +37,5 @@ jobs:
       - name: CLI smoke test
         run: |
           python -m vibegamepadctl --version
-          python -m vibegamepadctl list --json > /dev/null || true
+          python -m vibegamepadctl list --json > /dev/null
           python scripts/summarise_capture.py --help > /dev/null

@@ -265,7 +265,9 @@ python3 -m unittest discover -s tests -v
 ```
 
 Tests cover the binary event decoder, sysfs/evdev bitmap decoding, code-name
-fallbacks and axis normalisation with synthetic data — no gamepad required.
+fallbacks and axis normalisation, plus sysfs device enumeration, lsusb
+correlation and every device-selection form (index, path, by-id, USB id, name,
+phys) — all with synthetic trees and captures, so no gamepad is required.
 
 ## Troubleshooting
 
