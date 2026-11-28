@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vibegamepadctl"
+version = "1.0.0"
+description = "Read raw Linux gamepad (evdev) data with dynamic device selection and dynamic button discovery"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Hardware :: Hardware Drivers",
+]
+dependencies = []
+keywords = ["gamepad", "joystick", "evdev", "input", "linux", "hid"]
+
+[project.scripts]
+vibegamepadctl = "vibegamepadctl.cli:main"
+
+[tool.setuptools]
+packages = ["vibegamepadctl"]

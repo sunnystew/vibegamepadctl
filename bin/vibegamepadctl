@@ -1,0 +1,21 @@
+#!/bin/sh
+# Run vibegamepadctl from this source checkout, without installing anything.
+#
+# This is a checkout helper. Do NOT copy it to /usr/local/bin: the package has to
+# be importable, and pip installs a proper command for that. For a real
+# `vibegamepadctl` command on PATH, run ./install.sh (or: pipx install .).
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
+source_root=$(dirname -- "$here")
+
+if [ -d "$source_root/vibegamepadctl" ]; then
+    PYTHONPATH="$source_root${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m vibegamepadctl "$@"
+fi
+
+# Copied or symlinked outside the checkout: use an installed copy if there is one.
+if python3 -c 'import vibegamepadctl' >/dev/null 2>&1; then
+    exec python3 -m vibegamepadctl "$@"
+fi
+
+echo "vibegamepadctl: the package is not next to $0 and is not installed." >&2
+echo "Install it with ./install.sh (see README.md) or: pipx install ." >&2
+exit 1
